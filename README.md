@@ -1,4 +1,4 @@
-# CATS — Catalogue Services
+# 🚀 CATS — Catalogue Services
 
 ### Catalogue Services Backend Microservice
 

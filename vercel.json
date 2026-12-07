@@ -4,7 +4,12 @@
   "buildCommand": "",
   "installCommand": "",
   "outputDirectory": "static",
+  "functions": {
+    "api/index.py": { "includeFiles": "cats/**" }
+  },
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://BACKEND_HOST/api/:path*" }
+    { "source": "/api/v1/:path*", "destination": "/api/index" },
+    { "source": "/health", "destination": "/api/index" },
+    { "source": "/ready", "destination": "/api/index" }
   ]
 }

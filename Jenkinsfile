@@ -1,5 +1,6 @@
 // Declarative pipeline for cats-demo. Needs an agent with Python 3.11+;
-// the image stages additionally need Docker. No pip install: stdlib only.
+// the image stages additionally need Docker (a remote daemon is fine: the smoke
+// test reaches it at the host name "docker"). No pip install: stdlib only.
 pipeline {
     agent any
 
@@ -41,9 +42,9 @@ pipeline {
             when { anyOf { branch 'main'; expression { params.BUILD_IMAGE } } }
             steps {
                 sh '''
-                    docker run -d --name "cats-smoke-${BUILD_NUMBER}" -p 127.0.0.1:${SMOKE_PORT}:8000 "$IMAGE"
+                    docker run -d --name "cats-smoke-${BUILD_NUMBER}" -p ${SMOKE_PORT}:8000 "$IMAGE"
                     for i in $(seq 1 15); do
-                        curl -fsS "http://127.0.0.1:${SMOKE_PORT}/health" && exit 0
+                        curl -fsS "http://docker:${SMOKE_PORT}/health" && exit 0
                         sleep 2
                     done
                     docker logs "cats-smoke-${BUILD_NUMBER}"

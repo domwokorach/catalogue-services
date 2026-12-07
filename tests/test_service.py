@@ -1,5 +1,6 @@
 import unittest
-from cats.service import evaluate, get_charges, get_available_catalogue, refund, RequestError
+from cats.api import evaluate, get_charges, get_available_catalogue, refund
+from cats.exceptions.catalogue_exceptions import RequestError
 
 
 def basket(products, offers=(), segment='new', active=()):

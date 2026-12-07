@@ -5,13 +5,13 @@ import os
 import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from urllib.parse import urlsplit
-from .service import CATALOGUE, RequestError, evaluate, get_charges, get_available_catalogue, refund
+from .api import ROUTES
+from .config.settings import MAX_BODY_BYTES, SOCKET_TIMEOUT_SECONDS, STATIC_DIR
+from .exceptions.catalogue_exceptions import RequestError
+from .repositories.catalogue_repository import CATALOGUE
+from .utils.logging_utils import log_request
 
-STATIC = Path(__file__).resolve().parent.parent / 'static'
-ROUTES = {'/api/v1/evaluate': evaluate, '/api/v1/get-charges': get_charges,
-          '/api/v1/get-available-catalogue': get_available_catalogue, '/api/v1/refund': refund}
 ASSETS = {'/': ('index.html', 'text/html; charset=utf-8'), '/app.js': ('app.js', 'text/javascript; charset=utf-8'),
           '/style.css': ('style.css', 'text/css; charset=utf-8'),
           **{f'/fonts/SkyText-{w}.woff2': (f'fonts/SkyText-{w}.woff2', 'font/woff2') for w in ('Regular', 'Medium', 'Bold')}}
@@ -22,7 +22,7 @@ class Handler(BaseHTTPRequestHandler):
     server_version = 'CATS-Demo/1.0'
     def setup(self):
         super().setup()
-        self.connection.settimeout(10)
+        self.connection.settimeout(SOCKET_TIMEOUT_SECONDS)
 
     def log_message(self, *args):
         pass  # structured request logging below; never log bodies or customer data
@@ -38,9 +38,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Cache-Control', 'no-store')
         self.end_headers()
         self.wfile.write(body)
-        LOG.info(json.dumps({'request_id': self.request_id, 'method': self.command,
-                             'route': self.route if self.route in ROUTES or self.route in ASSETS or self.route in ('/health','/ready','/api/v1/catalogue') else 'unknown',
-                             'status': status, 'duration_ms': round((time.monotonic()-self.started)*1000, 2)}))
+        log_request(self.request_id, self.command,
+                    self.route if self.route in ROUTES or self.route in ASSETS or self.route in ('/health','/ready','/api/v1/catalogue') else 'unknown',
+                    status, round((time.monotonic()-self.started)*1000, 2))
 
     def dispatch(self):
         self.request_id = str(uuid.uuid4())
@@ -50,7 +50,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.command == 'GET':
                 if self.route in ASSETS:
                     filename, mime = ASSETS[self.route]
-                    return self.respond(200, (STATIC / filename).read_bytes(), mime)
+                    return self.respond(200, (STATIC_DIR / filename).read_bytes(), mime)
                 if self.route in ('/health', '/ready'):
                     return self.respond(200, {'status':'ok'})
                 if self.route == '/api/v1/catalogue':
@@ -64,7 +64,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise RequestError('Invalid Content-Length') from None
                 if length < 1:
                     raise RequestError('A JSON body is required')
-                if length > 65536:
+                if length > MAX_BODY_BYTES:
                     return self.respond(413, {'error':'Request exceeds 64 KiB'})
                 try:
                     data = json.loads(self.rfile.read(length))

@@ -36,4 +36,15 @@ Manual accessibility verification (VoiceOver, keyboard, zoom): see the checklist
 
 ## Latest local execution
 
-RESULTS_PLACEHOLDER
+Local run, 2026-12-07 (macOS, Python 3.13, Playwright 1.65):
+
+| Suite | Result |
+|---|---|
+| Python unit + HTTP | 33 tests, all passing; statement coverage 99.01% (301/304); 90% gate met |
+| Playwright functional, Chromium | 27/27 passed |
+| Playwright functional, WebKit | 27/27 passed |
+| Playwright functional, Firefox | 27/27 passed in an earlier full run; in a later run under heavy machine load (load average > 100) 4 tests timed out, and the same tests passed when re-run with one worker. Treat CI as the authority |
+| Accessibility (Chromium) | 25/25 passed; 12 axe scans, 0 violations (after the fixes in ACCESSIBILITY.md; the first scan found 1 serious violation) |
+| Smoke (against a local server) | 5/5 passed |
+
+The post-deployment smoke and deployment jobs have not been executed yet: they need the Vercel secrets described in [CI-CD.md](CI-CD.md) and a push to `master`.

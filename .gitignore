@@ -11,3 +11,6 @@ __pycache__/
 reports/
 htmlcov/
 .coverage
+node_modules/
+test-results/
+playwright-report/

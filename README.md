@@ -1,6 +1,22 @@
-# CATS — Catalogue Services demo
+# CATS — Catalogue Services
 
-A standalone educational Python microservice and browser-based demo of the four CATS operations described in the project brief. All catalogue entries, offers, eligibility rules, prices and billing policies are fictional. This is not Sky source code, an official API contract or a production-ready service.
+### Catalogue Services Backend Microservice
+
+![GitHub Actions](https://img.shields.io/badge/CI%2FCD-GitHub_Actions-2088FF?style=flat-square&logo=githubactions&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-enabled-2496ED?style=flat-square&logo=docker&logoColor=white)
+![REST API](https://img.shields.io/badge/API-REST-009688?style=flat-square&logo=fastapi&logoColor=white)
+![Jenkins](https://img.shields.io/badge/Jenkins-supported-D24939?style=flat-square&logo=jenkins&logoColor=white)
+
+A catalogue management microservice demonstrating product eligibility, offer validation, charge calculations and refund processing.
+
+## ⚙️ Core API Capabilities
+
+- 🔍 **Evaluate** — Product and offer eligibility validation.
+- 💳 **Get Charges** — Product and offer charge calculations.
+- 📦 **Get Available Catalogue (GAC)** — Available products and offers.
+- 💰 **Refund** — Cancellation and refund calculations.
+
 
 ## Quick start
 

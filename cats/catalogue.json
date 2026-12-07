@@ -1,0 +1,16 @@
+{
+  "currency": "GBP",
+  "products": [
+    {"id":"TV_BASIC","name":"Entertainment TV","monthly_pence":2500,"segments":["new","existing"],"group":"tv","requires":[]},
+    {"id":"TV_PREMIUM","name":"Premium TV","monthly_pence":4000,"segments":["new","existing"],"group":"tv","requires":[]},
+    {"id":"BROADBAND","name":"Fibre Broadband","monthly_pence":3000,"segments":["new","existing"],"group":"broadband","requires":[]},
+    {"id":"SPORTS","name":"Sports add-on","monthly_pence":1800,"segments":["new","existing"],"group":null,"requires":[["TV_BASIC","TV_PREMIUM"]]},
+    {"id":"CINEMA","name":"Cinema add-on","monthly_pence":1200,"segments":["new","existing"],"group":null,"requires":[["TV_BASIC","TV_PREMIUM"]]},
+    {"id":"MOBILE","name":"Mobile SIM","monthly_pence":1500,"segments":["existing"],"group":null,"requires":[]}
+  ],
+  "offers": [
+    {"id":"WELCOME10","name":"New customer TV saving","product_id":"TV_BASIC","discount_pence":1000,"segments":["new"]},
+    {"id":"FIBRE5","name":"Fibre saving","product_id":"BROADBAND","discount_pence":500,"segments":["new","existing"]},
+    {"id":"LOYALSPORT","name":"Existing customer sports saving","product_id":"SPORTS","discount_pence":400,"segments":["existing"]}
+  ]
+}

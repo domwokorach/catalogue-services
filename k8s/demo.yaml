@@ -1,0 +1,54 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cats-demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cats-demo
+  template:
+    metadata:
+      labels:
+        app: cats-demo
+    spec:
+      containers:
+        - name: cats
+          image: cats-demo:local
+          imagePullPolicy: Never # Load a local image into your local Kubernetes cluster first.
+          ports:
+            - containerPort: 8000
+          env:
+            - name: LOG_LEVEL
+              value: INFO
+            - name: HOST
+              value: 0.0.0.0
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8000
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 250m, memory: 128Mi}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cats-demo
+spec:
+  selector:
+    app: cats-demo
+  ports:
+    - port: 8000
+      targetPort: 8000
+  type: ClusterIP

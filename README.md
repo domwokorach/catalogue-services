@@ -2,6 +2,7 @@
 
 ### Explore the catalogue Backend Microservice
 
+[![CATS CI Pipeline](https://github.com/domwokorach/catalogue-services/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/domwokorach/catalogue-services/actions/workflows/ci.yml)
 ![GitHub Actions](https://img.shields.io/badge/CI%2FCD-GitHub_Actions-2088FF?style=flat-square&logo=githubactions&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-enabled-2496ED?style=flat-square&logo=docker&logoColor=white)

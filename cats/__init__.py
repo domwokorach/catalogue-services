@@ -1,1 +1,1 @@
-"""Fictional Catalogue Services demonstration."""
+"""Fictional Explore the catalogue demonstration."""

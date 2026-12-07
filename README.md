@@ -1,6 +1,6 @@
-# 🚀 CATS — Catalogue Services
+# 🚀 CATS — Explore the catalogue
 
-### Catalogue Services Backend Microservice
+### Explore the catalogue Backend Microservice
 
 ![GitHub Actions](https://img.shields.io/badge/CI%2FCD-GitHub_Actions-2088FF?style=flat-square&logo=githubactions&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white)

@@ -1,4 +1,5 @@
 # 🚀 CATS — Explore the catalogue
+<img width="1768" height="986" alt="Screenshot 2026-12-07 at 18 32 36" src="https://github.com/user-attachments/assets/dfe1015e-e7a7-4387-b9e0-d972fe03fb80" />
 
 ### Explore the catalogue Backend Microservice
 

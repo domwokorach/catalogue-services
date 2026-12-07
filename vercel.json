@@ -1,15 +1,13 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": null,
-  "buildCommand": "",
-  "installCommand": "",
-  "outputDirectory": "static",
-  "functions": {
-    "api/index.py": { "includeFiles": "cats/**" }
-  },
-  "rewrites": [
-    { "source": "/api/v1/:path*", "destination": "/api/index" },
-    { "source": "/health", "destination": "/api/index" },
-    { "source": "/ready", "destination": "/api/index" }
+  "builds": [
+    { "src": "api/index.py", "use": "@vercel/python", "config": { "includeFiles": ["cats/**"] } },
+    { "src": "static/**", "use": "@vercel/static" }
+  ],
+  "routes": [
+    { "src": "/api/v1/(.*)", "dest": "/api/index.py" },
+    { "src": "/(health|ready)", "dest": "/api/index.py" },
+    { "src": "/", "dest": "/static/index.html" },
+    { "src": "/(.*)", "dest": "/static/$1" }
   ]
 }

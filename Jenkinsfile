@@ -1,6 +1,5 @@
-// Declarative pipeline for cats-demo. Needs an agent with Docker: the Python
-// stages run in a python container, the image stages use the host Docker.
-// No pip install: stdlib only.
+// Declarative pipeline for cats-demo. Needs an agent with Python 3.11+;
+// the image stages additionally need Docker. No pip install: stdlib only.
 pipeline {
     agent any
 
@@ -26,12 +25,10 @@ pipeline {
         }
 
         stage('Syntax check') {
-            agent { docker { image 'python:3.13-slim'; reuseNode true } }
             steps { sh 'python3 -m compileall -q cats tests' }
         }
 
         stage('Unit and HTTP tests') {
-            agent { docker { image 'python:3.13-slim'; reuseNode true } }
             steps { sh 'python3 -m unittest discover -s tests -v' }
         }
 

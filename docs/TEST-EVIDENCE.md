@@ -31,4 +31,4 @@ Ran 20 tests in 0.540s
 OK
 ```
 
-Statement coverage of `cats/`: **87%** (334 statements, 45 missed, from CI run 47890535529). No minimum threshold is enforced yet; set one once a baseline is agreed.
+Statement coverage of `cats/`: **87%** (334 statements, 45 missed, from CI run 47890535529). CI now enforces a 90% minimum (`coverage report --fail-under=90`); the latest local run (33 tests) measures 99%, so refresh this figure from the next CI run.

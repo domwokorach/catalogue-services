@@ -60,6 +60,9 @@ jobs:
           path: reports/
           retention-days: 30
 
+      - name: Enforce minimum code coverage
+        run: coverage report --fail-under=90
+
   docker:
     name: Docker Build Validation
     needs: tests

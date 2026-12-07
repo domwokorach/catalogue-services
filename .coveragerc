@@ -1,0 +1,15 @@
+[run]
+source = .
+omit =
+    */tests/*
+    */test_*.py
+    */.venv/*
+    */venv/*
+
+[report]
+show_missing = True
+precision = 2
+
+[html]
+directory = htmlcov
+title = CATS Code Coverage Report

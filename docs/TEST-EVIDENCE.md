@@ -11,7 +11,7 @@ coverage report
 
 ## Requirements traceability matrix
 
-Requirement IDs are illustrative demo identifiers, not an official Sky numbering scheme. Results are from the local run on 2026-12-07 (Python 3.13 test suite, 20 tests, all passing); the CI run history is the authoritative record.
+Requirement IDs are illustrative demo identifiers, not an official Sky numbering scheme. Results are from the CI run on 2026-12-07 (Python 3.13 test suite, 20 tests, all passing); the CI run history is the authoritative record.
 
 | Req ID | Business requirement | Test scenario | Expected result | Automated test(s) | Result |
 |---|---|---|---|---|---|
@@ -31,4 +31,4 @@ Ran 20 tests in 0.540s
 OK
 ```
 
-Statement coverage of `cats/`: **89%** (304 statements, 34 missed). No minimum threshold is enforced yet; set one once a baseline is agreed.
+Statement coverage of `cats/`: **87%** (334 statements, 45 missed, from CI run 47890535529). No minimum threshold is enforced yet; set one once a baseline is agreed.

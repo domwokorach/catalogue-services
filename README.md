@@ -1,0 +1,88 @@
+# CATS — Catalogue Services demo
+
+A standalone educational Python microservice and browser-based demo of the four CATS operations described in the project brief. All catalogue entries, offers, eligibility rules, prices and billing policies are fictional. This is not Sky source code, an official API contract or a production-ready service.
+
+## Quick start
+
+1. Extract the ZIP and open the `cats-demo` folder in PyCharm, IntelliJ (with Python support), or a terminal.
+2. Install/select Python 3.11 or newer (tested with Python 3.13.5). There are no third-party runtime dependencies; no `pip install` is required.
+3. From the project root run:
+
+   ```sh
+   python -m cats.server
+   ```
+
+   On systems where Python is named `python3`, substitute `python3`. On Windows, `py -3 -m cats.server` is another option.
+4. Open **http://127.0.0.1:8000** in a browser. The demo is served by the microservice; do not open `index.html` directly. Press Ctrl+C in the terminal to stop it.
+
+If port 8000 is occupied, set `PORT` before starting (e.g. `PORT=8001 python -m cats.server` in Bash or `$env:PORT='8001'; python -m cats.server` in PowerShell), then use that port in the browser. Default binding is localhost. In PyCharm, configure a Python run configuration with module name `cats.server` and working directory set to the project root.
+
+## Operations
+
+| Operation | REST endpoint | Behaviour |
+|---|---|---|
+| Evaluate | POST `/api/v1/evaluate` | Validate customer segment, ownership, prerequisites, conflicts and offers. Return charges only for valid combinations. |
+| Get Charges | POST `/api/v1/get-charges` | Calculate charges without customer eligibility checks. Still check offer targets and stacking to ensure the basket can be priced. |
+| Get Available Catalogue (GAC) | POST `/api/v1/get-available-catalogue` | Return eligible products, supporting purchase combinations and eligible offers. |
+| Refund | POST `/api/v1/refund` | Calculate unused prepaid value per product, using actual billing-period dates. |
+
+Additional GET endpoints: `/api/v1/catalogue` (fictional master catalogue), `/health`, `/ready`.
+
+### Try these scenarios
+
+| Demo operation | Input | Expected result |
+|---|---|---|
+| Evaluate | Load example: new customer; TV Basic and Broadband; Welcome and Fibre offers | Valid; £40.00 per month after £15.00 savings |
+| Evaluate | Select TV Basic and TV Premium; deselect offers | Invalid: conflicting TV products |
+| Get Charges | Same conflicting TV products, no offers | £65.00 per month; eligibility not checked |
+| GAC | Load example: existing customer with TV Basic | Broadband, Sports, Cinema and Mobile; Fibre and Loyalty Sports offers |
+| Refund | Load example: £25 TV and £30 broadband, paid 1 December 2026 to 1 January 2027, cancelled 16 December 2026 | £28.38 (16 unused days out of 31; each line rounded to a penny) |
+
+The app displays request JSON, response JSON, HTTP status, latency and request ID. Switch operations using the navigation. Load example resets the relevant form.
+
+## Automated testing
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+20 tests cover business rules, pricing, catalogue consistency, refund rounding and dates, HTTP error handling, all four endpoints, static asset delivery and a small concurrent health smoke test. They use the Python standard library. The HTTP tests bind to an ephemeral loopback port. No live Sky integrations, load certification or browser automation are included.
+
+## Container and Kubernetes (optional)
+
+```sh
+docker build -t cats-demo:local .
+docker run --rm -p 127.0.0.1:8000:8000 cats-demo:local
+```
+
+For a local Kubernetes cluster, first make the image available to the cluster (e.g. `kind load docker-image cats-demo:local` for kind). Then, against a confirmed local context:
+
+```sh
+kubectl config current-context
+kubectl apply -f k8s/demo.yaml
+kubectl rollout status deployment/cats-demo
+kubectl get pods -l app=cats-demo
+kubectl port-forward service/cats-demo 8000:8000
+```
+
+Use `kubectl logs -l app=cats-demo` to view structured request logs. Example environment variable change: `kubectl set env deployment/cats-demo LOG_LEVEL=DEBUG`. Clean up with `kubectl delete -f k8s/demo.yaml` (local demo context only). The manifest is a local example, not an AWS or Sky deployment configuration.
+
+## Project structure
+
+```
+cats-demo/
+  cats/                  Python service and catalogue data
+    service.py           Business rules and calculations
+    server.py            HTTP routing, validation, logs and static assets
+    catalogue.json       Fictional products and offers
+  static/                Browser demo (HTML, CSS, JavaScript)
+  tests/                 Unit and HTTP integration tests
+  docs/                  API contract, lifecycle and delivery tool guidance
+  k8s/demo.yaml          Local Kubernetes deployment and service
+  .github/workflows/     Example GitHub Actions CI
+  Dockerfile             Container image definition
+  Jenkinsfile            Example Jenkins test/build pipeline
+```
+
+Read [API contract and assumptions](docs/API.md) and [SDLC and delivery workflow](docs/DELIVERY.md) for details. The code deliberately uses a simple in-memory catalogue and local HTTP server so it can be explored without credentials or infrastructure. Production deployment would require an approved framework, authentication, authorisation, external data contracts, observability, resilience and security testing.
+# Explore-the-catalogue.

@@ -1,0 +1,15 @@
+{
+  "name": "cats-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Playwright end-to-end and accessibility tests for CATS (Catalogue Services)",
+  "scripts": {
+    "test:e2e": "playwright test --project=chromium --project=firefox --project=webkit e2e/functional.spec.js",
+    "test:a11y": "playwright test --project=chromium e2e/accessibility.spec.js",
+    "test:smoke": "playwright test -c playwright.smoke.config.js"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.2"
+  }
+}

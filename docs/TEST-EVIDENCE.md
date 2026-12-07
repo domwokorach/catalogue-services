@@ -1,34 +1,39 @@
 # Test evidence and requirements traceability
 
-Automated evidence for CATS is produced by the [CATS CI Pipeline](../.github/workflows/ci.yml) on every push and pull request. Each run publishes the test log and coverage summary to the workflow summary page, and uploads the `CATS-Test-Evidence` artifact (test log, `coverage.txt`, `coverage.xml`, HTML coverage report; retained 30 days).
+Automated evidence for CATS is produced by the [CATS CI Pipeline](../.github/workflows/ci.yml) on every push and pull request. Each run publishes the test log and coverage summary to the workflow summary page, and uploads artefacts (retained 30 days): `CATS-Test-Evidence` (test log, JUnit XML, coverage text/XML/JSON/HTML), `CATS-Playwright-<browser>` (HTML report, JUnit, screenshots and traces of failures), `CATS-Accessibility-Reports` (axe JSON per scenario) and `CATS-Deployment-Validation`. Each job also writes a summary with commit SHA, timestamp, counts and gate status. **The GitHub Actions run history is the authoritative record; figures below are from a local run and must be refreshed from CI.**
 
 Reproduce locally:
 
 ```sh
-coverage run --source=cats -m unittest discover -s tests -v
-coverage report
+python -m pip install -r requirements-dev.txt
+coverage run --source=cats -m xmlrunner discover -s tests -o reports/junit && coverage report --fail-under=90
+npm ci && npx playwright install
+npx playwright test e2e/functional.spec.js      # 27 tests x 3 browsers
+npx playwright test e2e/accessibility.spec.js --project=chromium
 ```
 
 ## Requirements traceability matrix
 
-Requirement IDs are illustrative demo identifiers, not an official Sky numbering scheme. Results are from the CI run on 2026-12-07 (Python 3.13 test suite, 20 tests, all passing); the CI run history is the authoritative record.
+Requirement IDs are illustrative demo identifiers, not an official Sky numbering scheme.
+"Python" = `tests/`; "E2E" = `e2e/functional.spec.js` (Chromium, Firefox, WebKit); "A11y" = `e2e/accessibility.spec.js`.
 
-| Req ID | Business requirement | Test scenario | Expected result | Automated test(s) | Result |
-|---|---|---|---|---|---|
-| CATS-001 | Evaluate | Valid product combination | Accepted | `test_service.CatalogueTests.test_valid_discounted_basket`, `test_prerequisite`, `test_http.HttpTests.test_all_four_endpoints` (evaluate) | Pass |
-| CATS-002 | Evaluate | Conflicting products | Rejected with `PRODUCT_CONFLICT` | `test_service.CatalogueTests.test_conflicting_packages`, `test_segment_and_offer`, `test_owned_product` | Pass |
-| CATS-003 | Get Charges | Apply eligible discounts | Correct charges | `test_service.CatalogueTests.test_valid_discounted_basket` (total 4000p, discount 1500p), `test_get_charges_bypasses_eligibility`, `test_http.HttpTests.test_all_four_endpoints` (get-charges) | Pass |
-| CATS-004 | Get Available Catalogue (GAC) | Existing customer eligibility | Eligible products and offers returned | `test_service.CatalogueTests.test_gac_new_and_existing`, `test_every_advertised_gac_basket_evaluates_valid`, `test_http.HttpTests.test_all_four_endpoints` (get-available-catalogue) | Pass |
-| CATS-005 | Refund | Mid-contract cancellation | Correct prorated refund (1290p for 16 unused days of 31) | `test_service.RefundTests.test_partial_refund`, `test_full_and_zero`, `test_round_half_up`, `test_leap_year`, `test_http.HttpTests.test_all_four_endpoints` (refund) | Pass |
-| CATS-006 | API validation | Invalid request | Appropriate HTTP error (400, 405, 413, 415, 404) | `test_http.HttpTests.test_business_rejection_and_http_errors`, `test_service.CatalogueTests.test_malformed_inputs`, `test_service.RefundTests.test_invalid_refund` | Pass |
-| CATS-007 | Service availability | Health endpoint | HTTP 200 with `X-Request-ID` | `test_http.HttpTests.test_health_and_catalogue`, `test_concurrent_health_smoke`; plus the CI `docker` job curls `/health` on the built container | Pass |
+| Req ID | Business requirement | Test scenario | Expected result | Automated test(s) |
+|---|---|---|---|---|
+| CATS-001 | Evaluate | Valid combination | Accepted; £40.00/month after £15.00 savings | Python: `test_valid_discounted_basket`, `test_prerequisite`, `test_all_four_endpoints`. E2E: Evaluate › example basket is valid |
+| CATS-002 | Evaluate | Conflicting products, missing prerequisite, wrong segment | Rejected (`PRODUCT_CONFLICT` etc.) | Python: `test_conflicting_packages`, `test_segment_and_offer`, `test_owned_product`. E2E: Evaluate › conflicting TV / add-on without prerequisite / offer not available to segment / mobile SIM for new customer |
+| CATS-003 | Get Charges | Price without eligibility | £65.00 for conflicting TV; £40.00 with £15.00 discount; unpriceable basket flagged | Python: `test_get_charges_bypasses_eligibility`. E2E: Get Charges › all three scenarios |
+| CATS-004 | Get Available Catalogue | Eligible products/offers by segment | Existing customer with TV Basic: Broadband, Sports, Cinema, Mobile, Fibre and Loyalty Sports offers; new customer: no Mobile/existing-only offer | Python: `test_gac_new_and_existing`, `test_every_advertised_gac_basket_evaluates_valid`. E2E: Get Available Catalogue › both scenarios |
+| CATS-005 | Refund | Mid-period cancellation | £28.38 (16/31 days, per-line rounding); full refund on start date; £0 after paid-through date | Python: `test_partial_refund`, `test_full_and_zero`, `test_round_half_up`, `test_leap_year`. E2E: Refund › example / start date / after end |
+| CATS-006 | API validation and error handling | Invalid input, wrong method/type, server/network failure | 400/404/405/415 from API; user-visible "Request error" | Python: `test_business_rejection_and_http_errors`, `test_malformed_inputs`, `test_invalid_refund`. E2E: Refund › invalid date range / duplicate lines; Error handling and API contract (4 tests) |
+| CATS-007 | Service availability | Health, readiness, connectivity | `/health` 200 `{"status":"ok"}` with `X-Request-ID`; UI shows "API connected" or "API unavailable" | Python: `test_health_and_catalogue`, `test_concurrent_health_smoke`. E2E: API connectivity (3 tests). CI: Docker job (`/health`, `HEALTHCHECK`). Post-deploy smoke |
+| CATS-008 | Responsive design | 320–1280px | No horizontal overflow; single-column on narrow screens; operations work | E2E: Responsive design (4 tests). A11y: reflow at 320px |
+| CATS-009 | WCAG 2.2 A/AA (automated subset) | axe scans of 4 operations x initial/response states, error, invalid, unavailable, 320px | Zero violations | A11y: axe-core WCAG 2.2 A/AA scans (12 tests) |
+| CATS-010 | Keyboard, focus, semantics, announcements | Tab/Enter/Space, focus outline, accessible names, skip link, aria-pressed, live regions, error identification, target size | All pass | A11y: Keyboard, focus and semantics (13 tests) |
+| CATS-011 | Production deployment is safe | Deploy only from `master` after gates; smoke after deploy | Live site passes smoke tests | CI: deploy job conditions; `e2e/smoke.spec.js` |
+| CATS-012 | Quality gates | No tests / <90% coverage / failing tests fail the build | Job fails | `scripts/ci_summary.py unit`, `coverage report --fail-under=90` |
+
+Manual accessibility verification (VoiceOver, keyboard, zoom): see the checklist in [ACCESSIBILITY.md](ACCESSIBILITY.md). It has not been recorded as executed in this repository.
 
 ## Latest local execution
 
-```
-Ran 20 tests in 0.540s
-
-OK
-```
-
-Statement coverage of `cats/`: **87%** (334 statements, 45 missed, from CI run 47890535529). CI now enforces a 90% minimum (`coverage report --fail-under=90`); the latest local run (33 tests) measures 99%, so refresh this figure from the next CI run.
+RESULTS_PLACEHOLDER

@@ -8,7 +8,18 @@ on:
 permissions:
   contents: read
 
+# One pipeline per ref; a newer push cancels an older run, except on master where
+# an in-flight production deployment must never be cancelled half way.
+concurrency:
+  group: cats-ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+env:
+  PRODUCTION_BRANCH: master
+  PRODUCTION_URL: ${{ vars.PRODUCTION_URL || 'https://catalogue-services.vercel.app' }}
+
 jobs:
+  # 1 ─────────────────────────────────────────────────────────────────────────
   tests:
     name: Build, Test and Coverage
     runs-on: ubuntu-latest
@@ -25,7 +36,7 @@ jobs:
       - name: Install testing tools
         run: |
           python -m pip install --upgrade pip
-          python -m pip install coverage
+          python -m pip install -r requirements-dev.txt
 
       - name: Validate Python code
         run: python -m compileall -q cats tests
@@ -34,23 +45,20 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          mkdir -p reports
-          coverage run --source=cats -m unittest discover -s tests -v 2>&1 | tee reports/test-results.txt
+          mkdir -p reports/junit
+          coverage run --source=cats -m xmlrunner discover -s tests -v -o reports/junit 2>&1 | tee reports/test-results.txt
 
       - name: Generate coverage reports
         if: always()
         run: |
           coverage report | tee reports/coverage.txt
           coverage xml -o reports/coverage.xml
+          coverage json -o reports/coverage.json
           coverage html -d reports/html
 
       - name: Publish workflow summary
         if: always()
-        run: |
-          echo "## CATS Test Evidence" >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-          cat reports/test-results.txt reports/coverage.txt >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
+        run: python scripts/ci_summary.py unit >> "$GITHUB_STEP_SUMMARY" || true
 
       - name: Upload test evidence
         if: always()
@@ -60,9 +68,13 @@ jobs:
           path: reports/
           retention-days: 30
 
+      - name: Enforce tests discovered and passing
+        run: python scripts/ci_summary.py unit > /dev/null
+
       - name: Enforce minimum code coverage
         run: coverage report --fail-under=90
 
+  # 2 ─────────────────────────────────────────────────────────────────────────
   docker:
     name: Docker Build Validation
     needs: tests
@@ -73,13 +85,326 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Build Docker image
+        id: build
         run: docker build -t cats-demo:ci .
 
       - name: Container smoke test
+        id: smoke
         run: |
           docker run -d --name cats-ci -p 8000:8000 cats-demo:ci
           curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-all-errors http://localhost:8000/health
 
+      - name: Container HEALTHCHECK status
+        id: health
+        run: |
+          for i in $(seq 1 30); do
+            status=$(docker inspect --format '{{.State.Health.Status}}' cats-ci)
+            echo "health status: $status"
+            [ "$status" = "healthy" ] && exit 0
+            [ "$status" = "unhealthy" ] && break
+            sleep 2
+          done
+          docker logs cats-ci
+          exit 1
+
+      - name: Publish workflow summary
+        if: always()
+        run: |
+          icon() { [ "$1" = "success" ] && echo "✅ Passed" || echo "❌ Failed"; }
+          {
+            echo "## ${{ job.status == 'success' && '✅' || '❌' }} Docker Build Validation"
+            echo
+            echo "**Commit:** \`${GITHUB_SHA::12}\` · **Executed:** $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+            echo
+            echo "| Check | Result |"
+            echo "|---|---|"
+            echo "| Image build | $(icon '${{ steps.build.outcome }}') |"
+            echo "| Container /health smoke test | $(icon '${{ steps.smoke.outcome }}') |"
+            echo "| Docker HEALTHCHECK reports healthy | $(icon '${{ steps.health.outcome }}') |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Cleanup
         if: always()
         run: docker rm -f cats-ci
+
+  # 3 ─────────────────────────────────────────────────────────────────────────
+  e2e:
+    name: End-to-End Browser Testing (${{ matrix.browser }})
+    needs: tests
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    env:
+      PW_REPORT_TAG: ${{ matrix.browser }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+
+      # Playwright starts `python -m cats.server` and waits for /health (see playwright.config.js).
+      - name: Run Playwright end-to-end tests
+        run: npx playwright test e2e/functional.spec.js --project=${{ matrix.browser }}
+
+      - name: Publish workflow summary
+        if: always()
+        run: python scripts/ci_summary.py e2e ${{ matrix.browser }} >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Enforce browser test results
+        run: python scripts/ci_summary.py e2e ${{ matrix.browser }} > /dev/null
+
+      - name: Upload Playwright evidence (HTML report, screenshots, traces, JUnit)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: CATS-Playwright-${{ matrix.browser }}
+          path: reports/
+          retention-days: 30
+
+  # 4 ─────────────────────────────────────────────────────────────────────────
+  accessibility:
+    name: Accessibility Testing
+    needs: tests
+    runs-on: ubuntu-latest
+    env:
+      PW_REPORT_TAG: a11y
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Run axe-core accessibility tests
+        run: npx playwright test e2e/accessibility.spec.js --project=chromium
+
+      - name: Publish workflow summary
+        if: always()
+        run: python scripts/ci_summary.py a11y >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Enforce zero in-scope accessibility violations
+        run: python scripts/ci_summary.py a11y > /dev/null
+
+      - name: Upload accessibility evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: CATS-Accessibility-Reports
+          path: reports/
+          retention-days: 30
+
+  # 5 ─────────────────────────────────────────────────────────────────────────
+  # Vercel's own Git integration is disabled in vercel.json (git.deploymentEnabled=false) so that
+  # this job is the ONLY path to production. Credentials come from GitHub Actions secrets only.
+  deploy:
+    name: Deployment to Vercel
+    needs: [tests, docker, e2e, accessibility]
+    if: >-
+      github.event_name != 'pull_request' &&
+      github.ref == format('refs/heads/{0}', 'master')
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ env.PRODUCTION_URL }}
+    concurrency:
+      group: cats-production-deploy
+      cancel-in-progress: false
+    outputs:
+      deployed: ${{ steps.deploy.outputs.deployed }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Check deployment credentials are configured
+        id: cfg
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          if [ -n "$VERCEL_TOKEN" ] && [ -n "$VERCEL_ORG_ID" ] && [ -n "$VERCEL_PROJECT_ID" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::VERCEL_TOKEN, VERCEL_ORG_ID and VERCEL_PROJECT_ID repository secrets are not all set; deployment skipped."
+          fi
+
+      - name: Deploy to Vercel production
+        id: deploy
+        if: steps.cfg.outputs.ready == 'true'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          # The token is read from the environment by the CLI and never placed on a command line.
+          npm install --global vercel@68.7.0 --silent
+          vercel pull --yes --environment=production
+          vercel build --prod
+          url=$(vercel deploy --prebuilt --prod)
+          echo "deployment_url=$url" >> "$GITHUB_OUTPUT"
+          echo "deployed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Publish workflow summary
+        if: always()
+        env:
+          READY: ${{ steps.cfg.outputs.ready }}
+          URL: ${{ steps.deploy.outputs.deployment_url }}
+          OUTCOME: ${{ steps.deploy.outcome }}
+        run: |
+          if [ "$READY" != "true" ]; then status="⚠️ Skipped: Vercel credentials not configured"
+          elif [ "$OUTCOME" = "success" ]; then status="✅ Deployed"
+          else status="❌ Failed"; fi
+          {
+            echo "## Deployment to Vercel"
+            echo
+            echo "**Commit:** \`${GITHUB_SHA::12}\` · **Executed:** $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+            echo
+            echo "| Item | Result |"
+            echo "|---|---|"
+            echo "| Status | $status |"
+            echo "| Branch | \`$GITHUB_REF_NAME\` (production branch: \`$PRODUCTION_BRANCH\`) |"
+            echo "| Deployment URL | ${URL:-n/a} |"
+            echo "| Production URL | $PRODUCTION_URL |"
+            echo "| Gates passed first | Build/Test/Coverage, Docker, E2E (3 browsers), Accessibility |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # 6 ─────────────────────────────────────────────────────────────────────────
+  smoke:
+    name: Post-deployment Smoke Testing
+    needs: deploy
+    if: needs.deploy.outputs.deployed == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Wait for production health endpoint
+        run: curl --fail --silent --show-error --retry 15 --retry-delay 4 --retry-all-errors "$PRODUCTION_URL/health"
+
+      - name: Run smoke tests against production
+        env:
+          SMOKE_URL: ${{ env.PRODUCTION_URL }}
+        run: npx playwright test -c playwright.smoke.config.js
+
+      - name: Record deployment validation
+        if: always()
+        env:
+          OUTCOME: ${{ job.status }}
+        run: |
+          mkdir -p reports
+          node -e '
+            const fs = require("fs");
+            let stats = null;
+            try { stats = require("./reports/smoke-results.json").stats; } catch (e) {}
+            fs.writeFileSync("reports/deployment-validation.json", JSON.stringify({
+              commit: process.env.GITHUB_SHA, url: process.env.PRODUCTION_URL,
+              result: process.env.OUTCOME, timestamp: new Date().toISOString(), smoke: stats,
+            }, null, 2));
+          '
+          {
+            echo "## ${{ job.status == 'success' && '✅' || '❌' }} Post-deployment Smoke Testing"
+            echo
+            echo "**Commit:** \`${GITHUB_SHA::12}\` · **Executed:** $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+            echo
+            echo "Target: $PRODUCTION_URL · Result: **$OUTCOME**"
+            echo
+            echo '```json'; cat reports/deployment-validation.json; echo; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload deployment validation
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: CATS-Deployment-Validation
+          path: reports/
+          retention-days: 30
+
+  # Overall pipeline status ────────────────────────────────────────────────────
+  report:
+    name: Pipeline Status
+    needs: [tests, docker, e2e, accessibility, deploy, smoke]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish pipeline summary
+        env:
+          TESTS: ${{ needs.tests.result }}
+          DOCKER: ${{ needs.docker.result }}
+          E2E: ${{ needs.e2e.result }}
+          A11Y: ${{ needs.accessibility.result }}
+          DEPLOY: ${{ needs.deploy.result }}
+          SMOKE: ${{ needs.smoke.result }}
+        run: |
+          icon() { case "$1" in success) echo "✅ success";; skipped) echo "⏭️ skipped";; *) echo "❌ $1";; esac; }
+          {
+            echo "## CATS Pipeline Status"
+            echo
+            echo "**Commit:** \`${GITHUB_SHA::12}\` · **Executed:** $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+            echo
+            echo "| Job | Result |"
+            echo "|---|---|"
+            echo "| Build, Test and Coverage | $(icon $TESTS) |"
+            echo "| Docker Build Validation | $(icon $DOCKER) |"
+            echo "| End-to-End Browser Testing | $(icon $E2E) |"
+            echo "| Accessibility Testing | $(icon $A11Y) |"
+            echo "| Deployment to Vercel | $(icon $DEPLOY) |"
+            echo "| Post-deployment Smoke Testing | $(icon $SMOKE) |"
+            echo
+            echo "Deploy/smoke are skipped outside \`$PRODUCTION_BRANCH\` by design."
+          } >> "$GITHUB_STEP_SUMMARY"
+          for r in "$TESTS" "$DOCKER" "$E2E" "$A11Y" "$DEPLOY" "$SMOKE"; do
+            case "$r" in success|skipped) ;; *) exit 1;; esac
+          done
